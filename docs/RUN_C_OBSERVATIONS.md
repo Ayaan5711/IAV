@@ -361,3 +361,71 @@ The log for a run lands at
 `scratchpad/t1d_full_lesson.log` (per-call details for every sub-shot
 across all 11 segments -- what this document's numbers were derived
 from).
+
+---
+
+## 8. Future Cost-Reduction Options (Not Implemented)
+
+The delivered lesson costs ~₹5,083 at 720p and ~₹9,571 at 1080p
+under the current T1d pattern as billed by Google today. This
+section records engineering-level options that would reduce that
+per-lesson cost further if implemented. None of these are in the
+delivered pipeline. They are kept here, in the engineering
+observations log, rather than in the stakeholder-facing delivery
+report, because each is a future engineering decision rather than
+a configuration option available today. All estimates are
+confident to within approximately ±20% of a real implementation.
+
+### 8.1 Where the Waste Is
+
+The billed-vs-used point in the delivery report's §1.6 and §7.2
+quantifies the biggest recoverable inefficiency: the pipeline pays
+for a full 10-second Omni clip per edit call but trims each one to
+roughly 5 s to match the sub-shot's narration. Across 56 Omni edit
+calls, approximately 280 s of generated video is discarded.
+
+| Resolution | Billed Omni output | Used in final cut | Discarded | Approx. ₹ wasted per lesson |
+|---|---:|---:|---:|---:|
+| 720p | 560 s | ~280 s | ~280 s | ~₹1,800 |
+| 1080p | 560 s | ~280 s | ~280 s | ~₹3,900 |
+
+### 8.2 Engineering Levers (Per Pipeline Step)
+
+| Step | Lever | Est. saving per lesson | Trade-off | Effort |
+|---|---|---:|---|---|
+| Slide generation | Mix Nano Banana Pro (for text-heavy slides) + non-Pro Nano Banana (for icon- or layout-only slides) | ~₹300–500 (both resolutions) | Requires careful plan-authoring discipline to classify each slide; risk of a "text-light" slide having a label that then misspells. | Plan-authoring change only |
+| Slide generation | Skip the 5 "keep exactly" pass-through Nano Banana Pro calls on static-hold sub-shots by reusing the previous frame file directly | ~₹60 | None; simple code change. | ~2 hours engineering |
+| Animation (Omni edit) | Batch 2 adjacent short sub-shots into one 10-s Omni call and split the output post-hoc. Recovers most of the ~280 s of billed-but-discarded Omni output. | ~₹1,400–1,750 (720p), ~₹3,100–3,900 (1080p) | Harder to control per-sub-shot timing; needs careful split logic and some per-batch prompt engineering. | ~1 week engineering |
+| Animation (Omni edit) | Route simple reveals (one element fades or slides in) to ffmpeg filter composition instead of Omni edit. Likely 20–30 of the 56 Omni-animate sub-shots qualify. | ~₹1,000–1,900 (720p), ~₹2,100–4,200 (1080p) | Simple reveals lose some fluidity; ffmpeg fades look slightly more mechanical than Omni's AI motion. | ~1 week engineering |
+| Animation (Omni edit) | Drop Omni edit entirely (revert to pure Nano Banana Pro slides with ffmpeg fade-ins) | ~₹3,600 (720p), ~₹7,700 (1080p) | Senior reviewer rejected this approach in iteration T1c as "slideshow, not a video." | Already built as T1c; not advised |
+| Realistic clips (Omni text-to-video) | Skip realistic beats entirely (make all beats infographic) | ~₹320 (720p), ~₹690 (1080p) | Loses the cinematic openers of Segments 1 and 8; opener feel becomes less varied. | Plan-authoring decision only |
+
+### 8.3 Approximate Aggregate Ceiling
+
+Combining the three primary engineering levers (Omni batching +
+ffmpeg filter composition for simple reveals + skipping static-hold
+pass-throughs), per-lesson cost could realistically be driven from
+the delivered figures to:
+
+| Resolution | Current | Aggressively optimized | Reduction |
+|---|---:|---:|---:|
+| 720p | ~₹5,083 | ~₹2,700–3,200 | ~40 % |
+| 1080p | ~₹9,571 | ~₹4,500–5,500 | ~45 % |
+
+Delivering those reductions would require approximately **two
+weeks of engineering effort** plus regression testing. The
+engineering decision on whether to do that work is best made once
+the lesson volume on the TCS iON side is known: at one lesson the
+saving is not worth the engineering cost; at 50+ lessons it is
+clearly worth it (~₹1.25 lakh saved across 50 lessons at 720p).
+
+### 8.4 Why This Is Not in the Stakeholder Delivery Report
+
+These levers are forward-looking engineering options rather than
+ways the current pipeline can be configured today. The stakeholder
+delivery report (`SELECTION_CRITERION_DELIVERY_REPORT.md`) is
+deliberately kept to what is actually billed and what model-swap
+alternatives are available in the current deployed configuration,
+so that it can be read, quoted, and relied on without hedging. The
+numbers here become relevant only when an explicit engineering
+investment decision is on the table.

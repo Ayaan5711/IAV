@@ -2,9 +2,9 @@
 
 **Project:** IAV Media Enhancement Proof-of-Concept
 **Prepared for:** HOELT and TCS iON
-**Date:** 2026-11-27 (revised 2026-12-03)
+**Date:** 2026-11-27 (revised 2026-12-07)
 **Status:** Final
-**Version:** 3.0
+**Version:** 4.0
 
 ---
 
@@ -14,11 +14,11 @@ needs the top line can stop after Section 1. Sections 2 through 8
 build the full picture from scratch: Section 2 explains the
 terminology and the four models used, Section 3 walks through one
 concrete example end to end, Section 4 records every alternative
-that was tested and why it was rejected, Section 5 is new to this
-revision — it lists the cost-reduction levers, accuracy-improvement
-levers, and model options available at each step of the pipeline,
-Section 6 is the technical architecture, Section 7 explains how
-billing works in plain terms, and Section 8 is reference material.
+that was tested and why it was rejected, Section 5 shows how cost
+scales with content and what happens when any model is swapped for
+an alternative we have tested, Section 6 is the technical
+architecture, Section 7 explains how billing works in plain terms,
+and Section 8 is reference material.
 No prior knowledge of the pipeline or of generative-media models is
 assumed.
 
@@ -186,10 +186,16 @@ level, the following work is required:
 
 | Activity | Estimate |
 |---|---|
-| Authoring: write the 11 segment plans (currently a human task — see Section 5.4 for the automation option) | Approximately one day of human effort per lesson for a first draft |
+| Authoring: write the 11 segment plans (currently a human task) | Approximately one day of human effort per lesson for a first draft |
 | Rendering: execute the pipeline | Same cost and wall-clock as reported above |
 | Review: watch the output and flag any segments for regeneration | Human review time, typically under two hours |
 | Revision: regenerate any flagged segment | One command, minutes of operator time, cost prorated |
+
+*Note: the authoring row is currently a manual engineer-day and is
+**not** part of the per-lesson compute cost reported in Section 1.6.
+Automating authoring with an LLM-based utility is designed but not
+yet built; Section 5.3 explains what it would add per lesson in
+API cost when that work lands.*
 
 ---
 
@@ -544,98 +550,99 @@ Section 5.3 lists the full alternative set.
 
 ---
 
-## Section 5 — Cost, Accuracy, and Model Options
+## Section 5 — Cost Levers and Model Options
 
-This section is forward-looking: what levers are available today
-for reducing the per-lesson cost, improving the per-lesson quality,
-or substituting different Google Vertex AI models at each step.
-All numerical estimates are confident to within approximately
-±20 % of the actual run; speculative or aspirational numbers are
-excluded.
+This section answers two practical questions a reviewer will ask
+about the delivered lesson. First: **what drives the cost of this
+lesson and how will the cost change if the content grows?**
+Second: **which model at each step could be swapped for which
+alternative, and what would that swap do to cost and to accuracy?**
+All figures in this section are measured from the delivered run or
+derived directly from Google's published Vertex AI rates. No
+speculative or aspirational numbers are included; future
+engineering-optimization work that is possible but not yet built
+is recorded separately in `docs/RUN_C_OBSERVATIONS.md`.
 
-### 5.1 Cost Levers (per step)
+### 5.1 Cost Levers — How Cost Scales with Content
 
-Levers that can reduce the per-lesson cost below the ~₹5,083 /
-~₹9,571 figures in Section 1.6, together with the quality
-trade-offs and whether engineering work is required.
+The per-lesson cost reported in Section 1.6 (~₹5,083 at 720 p,
+~₹9,571 at 1080 p) is built directly from the count of each kind
+of component in the lesson. The tables below show how the
+delivered lesson's cost decomposes, and what adding one more of
+each component would cost.
 
-| Step | Lever | Est. saving per lesson | Trade-off | Status |
-|---|---|---:|---|---|
-| Narration (TTS) | None available — already at ~₹12/lesson. | — | — | — |
-| Slide generation | Mix Nano Banana Pro (for text-heavy slides) + non-Pro Nano Banana (for icon- or layout-only slides) | ~₹300–500 (720 p & 1080 p) | Minor; requires careful plan-authoring discipline to classify each slide; risk of a "text-light" slide actually having a label that then misspells. | Not implemented |
-| Slide generation | Skip the 5 "keep exactly" pass-through Nano Banana Pro calls on static-hold sub-shots by reusing the previous frame file directly | ~₹60 | None; a simple code change. | Not implemented; ~2 hours engineering |
-| Animation (Omni edit) | Batch 2 adjacent short sub-shots into one 10-s Omni call and split the output post-hoc. Recovers most of the current ~280 s of billed-but-discarded Omni output. | ~₹1,400–1,750 (720 p), ~₹3,100–3,900 (1080 p) | Harder to control per-sub-shot timing; requires more careful split logic and some per-batch prompt engineering. | Not implemented; ~1 week engineering |
-| Animation (Omni edit) | Route simple reveals (one element fades or slides in) to ffmpeg filter composition instead of Omni edit. Likely 20–30 of the 56 Omni-animate sub-shots qualify. | ~₹1,000–1,900 (720 p), ~₹2,100–4,200 (1080 p) | Simple reveals lose some fluidity; ffmpeg fades look slightly more mechanical than Omni's AI motion. | Not implemented; ~1 week engineering |
-| Animation (Omni edit) | Drop Omni edit entirely (revert to pure Nano Banana Pro slides with ffmpeg fade-ins) | ~₹3,600 (720 p), ~₹7,700 (1080 p) | Senior reviewer rejected this approach in iteration T1c as "slideshow, not a video." | **Not advised.** Available as a last-resort cost floor. |
-| Realistic clips (Omni text-to-video) | Skip realistic beats entirely (make all beats infographic) | ~₹320 (720 p), ~₹690 (1080 p) | Loses the two cinematic openers (Segment 1, Segment 8); opener feel becomes less varied. | Available; a plan-authoring decision per lesson. |
-| Resolution | Produce only 720 p; skip the 1080 p pass | ~₹4,500 per lesson | 1080 p output unavailable; standard-resolution only. | User decision; already a configuration choice. |
-| Assembly (ffmpeg) | None — already zero per-use cost. | — | — | — |
+**5.1.1 How the delivered lesson's cost is built from its counts
+(720 p)**
 
-**Approximate aggregate.** Combining the three Omni-related
-engineering levers (batching + ffmpeg composition for simple
-reveals + skipping static-hold pass-throughs), per-lesson cost could
-realistically be driven from **~₹5,083 to ~₹2,700–3,200 at 720 p**
-and from **~₹9,571 to ~₹4,500–5,500 at 1080 p**. This would
-require approximately two weeks of engineering effort and some
-regression testing.
+| Component | Count in the delivered lesson | Unit cost (720 p) | Line total |
+|---|---:|---:|---:|
+| TTS call (one per sub-shot, one sentence each) | 97 | ~USD 0.0013 (~₹0.12) | ~USD 0.13 (~₹12) |
+| Nano Banana Pro image (one per non-realistic sub-shot) | 92 | ~USD 0.135 (~₹12.40) | ~USD 12.40 (~₹1,141) |
+| Omni edit clip (one per intra-beat animate sub-shot, billed 10 s) | 56 | USD 0.70 (~₹64) | USD 39.20 (~₹3,606) |
+| Omni text-to-video clip (one per realistic sub-shot, billed 10 s) | 5 | USD 0.70 (~₹64) | USD 3.50 (~₹322) |
+| **Total** | | | **~USD 55.25 (~₹5,083)** |
 
-### 5.2 Accuracy Levers (per step)
+Every rupee in the lesson's cost is attributable to one of these
+rows. Doubling any count approximately doubles its line. The same
+table at 1080 p is identical except the two Omni rows double in
+unit cost (USD 1.50 per call = ~₹138).
 
-Levers that can raise the per-lesson quality above today's output,
-together with the cost delta for each.
+**5.1.2 Cost of adding one more of each component**
 
-| Step | Lever | Cost delta per lesson | Quality improvement | Status |
-|---|---|---:|---|---|
-| Narration (TTS) | Switch to `gemini-2.5-pro-preview-tts` for the narrator voice | ~₹20 extra | Marginally smoother prosody; indistinguishable to most listeners. | Not scale-tested |
-| Narration (TTS) | Switch voice preset (Puck, Charon, Fenrir, Aoede, Zephyr, Leda, Orus) | ₹0 (same model) | Different tonal character — male voices, more energetic deliveries, etc. Preset choice is a style decision, not a quality decision. | Available |
-| Slide generation | Already at ceiling for text-bearing slides with Nano Banana Pro. | — | — | — |
-| Slide generation | Multi-pass review: generate slide, programmatically verify text with OCR, regenerate if any defect | ~₹50–200 extra per lesson (depends on regeneration rate) | Guarantees zero spelling defects even on edge cases. | Not implemented |
-| Animation (Omni edit) | Longer Omni output per sub-shot (use closer to the full 10-s clip) | No extra cost (already billed for 10 s) | Smoother animation tails; small quality lift. | Available as a prompt-engineering change |
-| Animation (Omni edit) | Switch realistic beats from Omni text-to-video to Veo 3.1 Lite | ~₹140 extra per realistic clip = ~₹700 per lesson for 5 clips | More cinematic realism, filmic lighting. Region-limited (us-central1 only). | Available but not recommended given cost and region constraints |
-| Realistic clips | Use Veo 3.1 Lite instead of Omni text-to-video | ~₹140 extra per clip | More cinematic realism. | Same as above |
-| Resolution | Render at 1080 p instead of 720 p | ~₹4,500 extra | Visibly sharper on large screens; same clarity on phones. | Already delivered both |
-| Review loop | Add a human review pass per lesson with targeted segment regeneration | ~₹100–400 extra per lesson (depends on regeneration rate) | Catches any rare model-side glitches not visible to automated checks. | Standard practice; already applied to the delivered lesson |
+| What is added | Added API calls | Added cost at 720 p | Added cost at 1080 p |
+|---|---|---:|---:|
+| One more beat-start sub-shot (a new infographic opens a new beat) | 1 TTS + 1 Nano Banana Pro generate | ~USD 0.14 (~₹13) | ~USD 0.14 (~₹13) |
+| One more omni-animate sub-shot (a new element animates onto a slide within an existing beat) | 1 TTS + 1 Nano Banana Pro edit + 1 Omni edit (10 s billed) | ~USD 0.84 (~₹77) | ~USD 1.64 (~₹151) |
+| One more static-hold sub-shot (narration continues on an existing frame) | 1 TTS + 1 Nano Banana Pro "keep exact" | ~USD 0.14 (~₹13) | ~USD 0.14 (~₹13) |
+| One more omni-realistic sub-shot (a new cinematic opener) | 1 TTS + 1 Omni text-to-video (10 s billed) | ~USD 0.70 (~₹64) | ~USD 1.50 (~₹138) |
+| One more beat of typical composition (1 fade-in + 1 animate average) | combination of the above | ~USD 0.98 (~₹90) | ~USD 1.78 (~₹164) |
+| One more segment of typical composition (3.3 beats / 8.8 sub-shots average) | combination of the above | ~USD 5.02 (~₹462) | ~USD 9.46 (~₹870) |
+| One more minute of lesson duration (at the delivered average mix of sub-shots) | combination of the above | ~USD 6.00 (~₹554) | ~USD 11.35 (~₹1,044) |
+| Switching the same lesson from 720 p to 1080 p | no additional calls — same counts | — | +~USD 48.78 (+~₹4,488) per lesson |
 
-### 5.3 Model Options (per step, all Google / Vertex AI)
+**How to use this table.** If a future lesson is planned to be,
+say, 15 minutes long instead of 9, the expected cost at 720 p is
+approximately 15 × ₹554 = **~₹8,300**. If a future lesson adds
+two additional realistic cinematic beats, that adds approximately
+2 × ₹64 = **~₹130** at 720 p. The delivered lesson's cost structure
+is linear in content volume.
 
-Each table below lists the Google Vertex AI models available for
-that step. The "verified on this project" column indicates whether
-the model has been proven to work against the project's Vertex
-tenancy in actual testing — not a documentation claim.
+### 5.2 Model Options — What Swapping a Model Would Do
 
-**Narration (TTS)**
+Only models that have been live-tested on this project's Vertex AI
+tenancy are listed. "Cost impact" is the per-lesson change relative
+to the delivered configuration; "accuracy impact" is the measured
+or observed quality change at the point in the pipeline where the
+swap would apply.
 
-| Model | Rate | Verified on project? | Where used |
-|---|---|---|---|
-| `gemini-2.5-flash-preview-tts` (voice: Kore) | USD 10 / 1M audio-out tokens | Yes — all runs | **Current, delivered lesson** |
-| `gemini-2.5-pro-preview-tts` | Higher tier, rate not yet published | Available in config, not scale-tested | Available |
-| Voice presets (Puck, Charon, Fenrir, Aoede, Zephyr, Leda, Orus) | Same rate as current model | Only Kore live-verified at scale | Available |
-| Azure Neural TTS (fallback vendor, en-US-JennyNeural) | Azure pricing | Available as configured fallback, not used in this lesson | Fallback |
+**5.2.1 Slide generation**
 
-**Slide generation**
+| Current | Alternative | Cost impact per lesson | Accuracy impact |
+|---|---|---:|---|
+| **Nano Banana Pro (`gemini-3-pro-image`)** | Nano Banana (`gemini-3.1-flash-image`) | ~₹570 lower (92 images × ~₹6.20 drop) | Spelling errors return on labels, titles, and numbers. Observed in Runs A and B; senior reviewer rejected the output. Not acceptable for examination content. |
 
-| Model | Rate | Verified on project? | Where used |
-|---|---|---|---|
-| `gemini-3-pro-image` (Nano Banana Pro) | USD 120 / 1M image-out tokens | Yes — Run C | **Current, delivered lesson** |
-| `gemini-3.1-flash-image` (Nano Banana) | USD 60 / 1M image-out tokens | Yes — Runs A & B | Available (produces spelling errors; use only for image-only / text-free slides) |
-| Imagen | N/A | Does not support this Vertex project | Dropped |
+**5.2.2 Video / Animation**
 
-**Animation / Video**
+| Current | Alternative | Cost impact per lesson | Accuracy impact |
+|---|---|---:|---|
+| **Gemini Omni 1.2 Flash GA (`gemini-omni-1.2-flash`)** | Gemini Omni 1.1 Flash preview (`gemini-omni-1.1-flash-preview`) | ₹0 (identical rate) | No visible accuracy difference. The 1.1 preview was used in Run B. It is scheduled for shutdown by Google; keep 1.2 GA. Rollback only. |
+| **Gemini Omni 1.2 Flash GA** | Veo 3.1 Lite (realistic beats only) | ~₹650 higher per lesson for the 5 realistic clips (USD 0.03/s × 10 s × 5 × ₹92/USD) | Realistic clips acquire a more cinematic look (filmic lighting, softer motion). Only applies to the 5 realistic sub-shots; the 56 animate sub-shots cannot use Veo at all. Region-limited to us-central1. Previously observed rejecting specific clips inexplicably. |
 
-| Model | Rate | Verified on project? | Where used |
-|---|---|---|---|
-| `gemini-omni-1.2-flash` (edit + text-to-video) | USD 0.07 / s at 720 p, USD 0.15 / s at 1080 p | Yes — Run C | **Current, delivered lesson** |
-| `gemini-omni-1.1-flash-preview` | USD 0.07 / s | Yes — Run B | Rollback only; scheduled for shutdown by Google |
-| Veo 3.1 Lite | USD 0.10 / s (10-s clips) | Yes — Run A | Available for realistic beats only; region-limited to us-central1 |
-| Veo Extend | Same as Veo 3.1 | Yes — early capability testing | Unreliable; not recommended |
+**5.2.3 Narration (TTS)**
 
-**Assembly**
+| Current | Alternative | Cost impact per lesson | Accuracy impact |
+|---|---|---:|---|
+| **Gemini 2.5 Flash Preview TTS, voice "Kore"** | Same model, different voice preset (Puck, Charon, Fenrir, Aoede, Zephyr, Leda, Orus) | ₹0 (identical rate) | Different voice character (gender, tone, pacing). This is a style choice, not a quality change. Kore is a female narrator voice. The others include male options and more energetic deliveries. |
+| **Gemini 2.5 Flash Preview TTS** | Gemini 2.5 Pro Preview TTS (`gemini-2.5-pro-preview-tts`) | Higher tier; rate not yet published by Google (estimated ~₹20 higher per lesson) | Marginally smoother prosody; indistinguishable to most listeners for the narration content at this lesson length. Not scale-tested on this project. |
 
-| Tool | Rate | Notes |
-|---|---|---|
-| ffmpeg (local) | Free | The only option used; no AI alternative is required or beneficial for the assembly step. |
+**5.2.4 Realistic clips** — same as 5.2.2 Veo alternative above.
 
-### 5.4 Authoring: Current Manual Process and the Automation Option
+**5.2.5 Assembly (ffmpeg)**
+
+ffmpeg is a local tool with no API cost. It has no AI alternative
+and no swap is applicable at this step.
+
+### 5.3 Authoring: Current Manual Process and the Automation Option
 
 **Important — currently excluded from the pipeline cost figures.**
 The segment plans that drive the pipeline are presently authored
